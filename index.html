@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AccioDinner</title>
+  <style>
+    body {
+      background: #092d30;
+      color: #edf5f5;
+      font-family: Georgia, serif;
+      margin: 0;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .panel {
+      background: #164348;
+      border: 1px solid #41666d;
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 600px;
+      margin: 40px auto;
+    }
+
+    h1 {
+      color: #d4e0e5;
+    }
+
+    #status {
+      color: #b9d2d8;
+      line-height: 1.6;
+    }
+
+    #recipes {
+      text-align: left;
+      line-height: 1.8;
+    }
+
+    footer {
+      color: #a9c4c8;
+      margin-top: 24px;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="panel">
+    <div>✦ ☾ ✦</div>
+    <p>THE RIVERS FAMILY COOKBOOK</p>
+    <h1>The Potion Ledger</h1>
+    <p>AccioDinner!</p>
+
+    <div id="status">Summoning the Grimoire…</div>
+    <div id="recipes"></div>
+
+    <footer>Mischief Managed.</footer>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyf1LjJGCESCFJyqX3EVxNIMwTS1CI9Z6tIegPZl5rAGghB0eawsbhztAUaoPVum2EG/exec';
+
+    async function loadRecipes() {
+      const status = document.getElementById('status');
+      const container = document.getElementById('recipes');
+
+      try {
+        const response = await fetch(
+          API_URL + '?api=recipes',
+          { credentials: 'omit', cache: 'no-store' }
+        );
+
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+
+        const data = await response.json();
+
+        if (!data.success || !Array.isArray(data.recipes)) {
+          throw new Error('Invalid recipe data');
+        }
+
+        status.textContent =
+          'Successfully summoned ' +
+          data.recipes.length +
+          ' recipes!';
+
+        data.recipes.slice(0, 5).forEach(recipe => {
+          const item = document.createElement('div');
+          item.textContent = '✦ ' + recipe.name;
+          container.appendChild(item);
+        });
+
+      } catch (error) {
+        status.textContent =
+          'The summoning spell failed: ' + error.message;
+      }
+    }
+
+    loadRecipes();
+  </script>
+
+</body>
+</html>
