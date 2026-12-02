@@ -266,6 +266,7 @@ footer {
 <main>
 
   <div class="toolbar">
+    <button id="feastButton">Weekly Feast</button>
     <button id="homeButton">Recipe Library</button>
     <button id="addButton" hidden>+ Add Recipe</button>
     <button id="loginButton">Admin Login</button>
@@ -288,6 +289,7 @@ footer {
   </section>
 
   <section id="detail" hidden></section>
+<section id="feast" class="panel" hidden></section>
 
   <section id="login" class="panel" hidden>
     <h2>Keeper of the Grimoire</h2>
@@ -412,7 +414,7 @@ function clearNotice() {
 }
 
 function showSection(name) {
-  ['home', 'detail', 'login', 'editor', 'loading']
+  ['home', 'detail', 'login', 'editor', 'loading', 'feast']
     .forEach(id => {
       $(id).hidden = id !== name;
     });
@@ -806,7 +808,7 @@ async function signIn(event) {
     }
 
     updateControls();
-    renderHome();
+    route();
     showNotice('Welcome, Keeper of the Grimoire.');
 
   } catch (error) {
@@ -835,6 +837,7 @@ async function signOut() {
 function route() {
   const id = new URLSearchParams(location.search).get('recipe');
   if (id) renderRecipe(id);
+  else if (new URLSearchParams(location.search).has('feast')) renderFeast();
   else renderHome();
 }
 
@@ -899,9 +902,64 @@ async function initialize() {
   }
 }
 
+
+// Weekly Feast
+let feastWeek = new Date(), feastRequest = 0;
+feastWeek.setHours(12,0,0,0);
+feastWeek.setDate(feastWeek.getDate()-feastWeek.getDay());
+function feastDate(offset){const d=new Date(feastWeek);d.setDate(d.getDate()+offset);return d;}
+function dateKey(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+function feastLink(){const u=new URL(location.href);u.search='?feast=1';history.pushState({},'',u);}
+$('feastButton').onclick=()=>{clearNotice();feastLink();renderFeast();window.scrollTo(0,0);};
+async function renderFeast(edit=false){
+ const request=++feastRequest;showSection('feast');const panel=$('feast');panel.replaceChildren();
+ panel.appendChild(element('h2','The Hogwarts Feast'));panel.appendChild(element('p','Your Hogwarts feast awaits.','subtitle'));
+ const nav=element('div',undefined,'toolbar');
+ const prev=element('button','‹ Previous');const next=element('button','Next ›');
+ const today=element('button','This Week');
+ function move(n){if(edit&&!confirm('Discard unsaved meal changes?'))return;feastWeek.setDate(feastWeek.getDate()+n);renderFeast();}
+ prev.onclick=()=>move(-7);next.onclick=()=>move(7);today.onclick=()=>{if(edit&&!confirm('Discard unsaved meal changes?'))return;feastWeek=new Date();feastWeek.setHours(12,0,0,0);feastWeek.setDate(feastWeek.getDate()-feastWeek.getDay());renderFeast();};
+ nav.append(prev,today,next);panel.appendChild(nav);
+ const fmt=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+ panel.appendChild(element('h3',fmt(feastDate(0))+' – '+fmt(feastDate(6))));
+ const status=element('p','Summoning the feast…');panel.appendChild(status);
+ const {data,error}=await db.from('meal_plan').select('*').gte('meal_date',dateKey(feastDate(0))).lte('meal_date',dateKey(feastDate(6)));
+ if(request!==feastRequest||panel.hidden)return;
+ if(error){status.textContent='Unable to load meals: '+error.message;return;}
+ status.remove();edit=edit&&isAdmin();const rows=[];
+ for(let i=0;i<7;i++){
+  const d=feastDate(i),key=dateKey(d),meal=(data||[]).find(m=>m.meal_date===key)||{};
+  const recipe=recipes.find(r=>r.id===meal.recipe_id);const card=element('div',undefined,'recipe-card');card.style.marginBottom='12px';
+  card.appendChild(element('div',d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'}),'small'));
+  if(edit){
+   const select=document.createElement('select');select.setAttribute('aria-label','Recipe for '+key);
+   const options=[['','No meal planned'],['custom','Custom meal / leftovers / takeout'],...recipes.map(r=>[r.id,r.name])];
+   options.forEach(([value,label])=>{const opt=element('option',label);opt.value=value;select.appendChild(opt);});
+   select.value=recipe?recipe.id:meal.meal_name?'custom':'';
+   const custom=document.createElement('input');custom.placeholder='Custom meal name';custom.value=recipe?'':meal.meal_name||'';custom.hidden=select.value!=='custom';select.onchange=()=>{custom.hidden=select.value!=='custom';};
+   const notes=document.createElement('textarea');notes.placeholder='Meal notes (optional)';notes.value=meal.notes||'';notes.style.minHeight='65px';
+   card.append(select,custom,notes);rows.push({key,select,custom,notes});
+  }else{
+   const name=recipe?.name||meal.meal_name||'Even house-elves need instructions.';
+   if(recipe){const a=element('a',name);a.href=recipeUrl(recipe.id);a.style.color='var(--silver)';a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();updateUrl(recipe.id);renderRecipe(recipe.id);window.scrollTo(0,0);};const h=element('h3');h.appendChild(a);card.appendChild(h);}else card.appendChild(element('h3',name));
+   if(name.toLowerCase()==='tacos')card.appendChild(element('p',"Turn to page 394. We're making tacos.",'subtitle'));
+   if(meal.notes)card.appendChild(element('p',meal.notes,'multiline'));
+  }panel.appendChild(card);
+ }
+ if(isAdmin()){
+  const tools=element('div',undefined,'toolbar');panel.appendChild(tools);
+  if(!edit){const b=element('button','Edit Weekly Feast');b.onclick=()=>renderFeast(true);tools.appendChild(b);}
+  else{const save=element('button','Save Weekly Feast');const cancel=element('button','Cancel');cancel.onclick=()=>renderFeast();tools.append(save,cancel);
+   save.onclick=async()=>{if(!isAdmin())return;const payload=rows.map(({key,select,custom,notes})=>{const r=recipes.find(r=>r.id===select.value);return {meal_date:key,recipe_id:r?.id||null,meal_name:r?.name||(select.value==='custom'?custom.value.trim():''),notes:notes.value.trim()};});
+    if(rows.some(r=>r.select.value==='custom'&&!r.custom.value.trim())){showNotice('Enter a name for each custom meal.');return;}
+    save.disabled=true;try{const {error}=await db.from('meal_plan').upsert(payload,{onConflict:'meal_date'});if(error)throw error;if(!panel.hidden&&request===feastRequest){await renderFeast();showNotice('Your Hogwarts feast is recorded!');}}catch(e){showNotice('Unable to save feast: '+e.message);}finally{save.disabled=false;}
+   };
+  }
+ }
+}
+
 initialize();
 </script>
 
 </body>
 </html>
-
