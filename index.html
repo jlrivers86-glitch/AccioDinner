@@ -2,105 +2,902 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AccioDinner</title>
-  <style>
-    body {
-      background: #092d30;
-      color: #edf5f5;
-      font-family: Georgia, serif;
-      margin: 0;
-      padding: 24px;
-      text-align: center;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#092d30">
+<title>The Potion Ledger</title>
 
-    .panel {
-      background: #164348;
-      border: 1px solid #41666d;
-      border-radius: 16px;
-      padding: 24px;
-      max-width: 600px;
-      margin: 40px auto;
-    }
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-    h1 {
-      color: #d4e0e5;
-    }
+<style>
+:root {
+  --background: #092d30;
+  --panel: #164348;
+  --border: #41666d;
+  --silver: #d4e0e5;
+  --accent: #b9d2d8;
+  --text: #edf5f5;
+  --muted: #a9c4c8;
+}
 
-    #status {
-      color: #b9d2d8;
-      line-height: 1.6;
-    }
+* { box-sizing: border-box; }
 
-    #recipes {
-      text-align: left;
-      line-height: 1.8;
-    }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: Georgia, serif;
+}
 
-    footer {
-      color: #a9c4c8;
-      margin-top: 24px;
-      font-style: italic;
-    }
-  </style>
+header {
+  text-align: center;
+  padding: 28px 16px 20px;
+}
+
+header h1 {
+  color: var(--silver);
+  font-size: clamp(32px, 7vw, 52px);
+  margin: 12px 0;
+  font-weight: normal;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 3px;
+}
+
+.subtitle {
+  color: var(--accent);
+  font-style: italic;
+}
+
+main {
+  max-width: 1050px;
+  margin: auto;
+  padding: 16px;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  font-size: 16px;
+}
+
+button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--silver);
+  border-radius: 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+button:hover, button.active {
+  background: var(--accent);
+  color: var(--background);
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+input, select, textarea {
+  width: 100%;
+  padding: 13px;
+  color: var(--text);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--muted);
+}
+
+textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+label {
+  display: block;
+  margin: 16px 0 7px;
+  color: var(--accent);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.recipe-card {
+  display: block;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 20px;
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.recipe-card:hover {
+  border-color: var(--silver);
+}
+
+.recipe-card h3 {
+  font-size: 21px;
+  font-weight: normal;
+  margin: 8px 0;
+}
+
+.small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 22px;
+  border-radius: 14px;
+  margin: 16px 0;
+}
+
+.panel h2, .panel h3 {
+  color: var(--silver);
+  font-weight: normal;
+}
+
+.panel h3 {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  margin-top: 28px;
+}
+
+.ingredient {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ingredient input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ingredient:has(input:checked) span {
+  text-decoration: line-through;
+  opacity: .5;
+}
+
+.group {
+  color: var(--accent);
+  font-weight: bold;
+  margin-top: 20px;
+}
+
+.multiline {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 15px;
+}
+
+.danger {
+  border-color: #c58c8c;
+  color: #f2baba;
+}
+
+footer {
+  padding: 30px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+}
+
+#moon {
+  border: none;
+  background: transparent;
+  font-size: 24px;
+  padding: 4px 12px;
+}
+
+#moon:hover {
+  color: var(--silver);
+}
+
+#secret {
+  color: var(--accent);
+  font-style: italic;
+  margin: 8px 0;
+  min-height: 18px;
+}
+
+[hidden] {
+  display: none !important;
+}
+</style>
 </head>
+
 <body>
 
-  <div class="panel">
-    <div>✦ ☾ ✦</div>
-    <p>THE RIVERS FAMILY COOKBOOK</p>
-    <h1>The Potion Ledger</h1>
-    <p>AccioDinner!</p>
-
-    <div id="status">Summoning the Grimoire…</div>
-    <div id="recipes"></div>
-
-    <footer>Mischief Managed.</footer>
+<header>
+  <div>
+    ✦ <button id="moon" aria-label="Moonlight">☾</button> ✦
   </div>
 
-  <script>
-    const API_URL = https://script.google.com/macros/s/AKfycbyf1LjJGCESCFJyqX3EVxNIMwTS1CI9Z6tIegPZl5rAGghB0eawsbhztAUaoPVum2EG/exec;
+  <div class="eyebrow">THE RIVERS FAMILY COOKBOOK</div>
+  <h1>The Potion Ledger</h1>
+  <div class="subtitle">A Grimoire of Family Recipes</div>
+  <div id="secret"></div>
+</header>
 
-    async function loadRecipes() {
-      const status = document.getElementById('status');
-      const container = document.getElementById('recipes');
+<main>
 
-      try {
-        const response = await fetch(
-          API_URL + '?api=recipes',
-          { credentials: 'omit', cache: 'no-store' }
-        );
+  <div class="toolbar">
+    <button id="homeButton">Recipe Library</button>
+    <button id="addButton" hidden>+ Add Recipe</button>
+    <button id="loginButton">Admin Login</button>
+    <button id="logoutButton" hidden>Sign Out</button>
+  </div>
 
-        if (!response.ok) {
-          throw new Error('HTTP ' + response.status);
-        }
+  <div id="notice" class="notice" hidden></div>
 
-        const data = await response.json();
+  <section id="loading" class="panel">
+    Summoning the Grimoire…
+  </section>
 
-        if (!data.success || !Array.isArray(data.recipes)) {
-          throw new Error('Invalid recipe data');
-        }
+  <section id="home" hidden>
+    <input id="search" type="search"
+      placeholder="Search the Grimoire…">
 
-        status.textContent =
-          'Successfully summoned ' +
-          data.recipes.length +
-          ' recipes!';
+    <div id="categories" class="categories"></div>
+    <p id="count" class="small"></p>
+    <div id="recipeGrid" class="grid"></div>
+  </section>
 
-        data.recipes.slice(0, 5).forEach(recipe => {
-          const item = document.createElement('div');
-          item.textContent = '✦ ' + recipe.name;
-          container.appendChild(item);
-        });
+  <section id="detail" hidden></section>
 
-      } catch (error) {
-        status.textContent =
-          'The summoning spell failed: ' + error.message;
-      }
+  <section id="login" class="panel" hidden>
+    <h2>Keeper of the Grimoire</h2>
+    <p class="small">
+      Administrator access is reserved for the keeper.
+    </p>
+
+    <form id="loginForm">
+      <label for="email">Email</label>
+      <input id="email" type="email"
+        autocomplete="username" required>
+
+      <label for="password">Password</label>
+      <input id="password" type="password"
+        autocomplete="current-password" required>
+
+      <div class="toolbar">
+        <button type="submit" id="signInButton">
+          Unlock the Grimoire
+        </button>
+        <button type="button" id="cancelLogin">Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="editor" class="panel" hidden>
+    <h2 id="editorTitle">Add Recipe</h2>
+
+    <form id="recipeForm">
+
+      <label for="recipeName">Recipe Name</label>
+      <input id="recipeName" required>
+
+      <label for="recipeCategory">Category</label>
+      <input id="recipeCategory"
+        list="categoryOptions" required>
+      <datalist id="categoryOptions"></datalist>
+
+      <label for="ingredients">Ingredients</label>
+      <textarea id="ingredients"
+        placeholder="One ingredient per line"></textarea>
+      <p class="small">
+        Use [Group Name] to create ingredient sections.
+      </p>
+
+      <label for="instructions">Cooking Instructions</label>
+      <textarea id="instructions"></textarea>
+
+      <label for="prepReminder">Prep Reminder</label>
+      <textarea id="prepReminder"></textarea>
+
+      <label for="notes">Family Notes</label>
+      <textarea id="notes"></textarea>
+
+      <div class="toolbar">
+        <button type="submit" id="saveButton">
+          Save Recipe
+        </button>
+        <button type="button" id="cancelEdit">Cancel</button>
+      </div>
+    </form>
+  </section>
+
+</main>
+
+<footer>Mischief Managed.</footer>
+
+<script>
+const SUPABASE_URL =
+  'https://mkrbessgqxegggqddvrr.supabase.co';
+
+const SUPABASE_KEY =
+  'sb_publishable_9KiDaSdHHMcxDSN5cXHXrw_KJ1MM7Fh';
+
+const ADMIN_UID =
+  'd51902db-8ad3-4a8f-b376-815c76466bbe';
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+let recipes = [];
+let session = null;
+let activeCategory = 'All';
+let editingId = null;
+let currentRecipe = null;
+let secretIndex = 0;
+
+const defaultCategories = [
+  'Dinner',
+  'Breakfast & Lunch',
+  'Sides & Extras',
+  'Baking & Desserts',
+  'Planning / Occasions'
+];
+
+const secrets = [
+  "Turn to page 394. We're making tacos.",
+  "Accio leftovers!",
+  "Ten points to whoever does the dishes.",
+  "Never trust a potion that says serves four.",
+  "The Chamber of Snacks has been opened.",
+  "I solemnly swear that I am up to no cooking.",
+  "You're a whisk, Harry.",
+  "Expecto Dessertum!"
+];
+
+function isAdmin() {
+  return session?.user?.id === ADMIN_UID;
+}
+
+function showNotice(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+}
+
+function clearNotice() {
+  $('notice').hidden = true;
+}
+
+function showSection(name) {
+  ['home', 'detail', 'login', 'editor', 'loading']
+    .forEach(id => {
+      $(id).hidden = id !== name;
+    });
+}
+
+function updateControls() {
+  $('addButton').hidden = !isAdmin();
+  $('loginButton').hidden = !!session;
+  $('logoutButton').hidden = !session;
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function recipeUrl(id) {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('recipe', id);
+  return url.toString();
+}
+
+function updateUrl(id) {
+  const url = new URL(window.location.href);
+  url.search = '';
+  if (id) url.searchParams.set('recipe', id);
+  history.pushState({}, '', url);
+}
+
+async function loadRecipes() {
+  const { data, error } = await db
+    .from('recipes')
+    .select('*')
+    .order('name', { ascending: true });
+
+  if (error) throw error;
+
+  recipes = data || [];
+}
+
+function renderCategories() {
+  const categories = [
+    'All',
+    ...new Set([
+      ...defaultCategories,
+      ...recipes.map(r => r.category)
+    ])
+  ];
+
+  $('categories').replaceChildren();
+  $('categoryOptions').replaceChildren();
+
+  categories.forEach(category => {
+    const button = element('button', category);
+
+    if (category === activeCategory) {
+      button.classList.add('active');
     }
 
-    loadRecipes();
-  </script>
+    button.onclick = () => {
+      activeCategory = category;
+      renderHome();
+    };
+
+    $('categories').appendChild(button);
+
+    if (category !== 'All') {
+      const option = document.createElement('option');
+      option.value = category;
+      $('categoryOptions').appendChild(option);
+    }
+  });
+}
+
+function renderHome() {
+  showSection('home');
+  renderCategories();
+
+  const query = $('search').value.trim().toLowerCase();
+
+  const filtered = recipes.filter(recipe => {
+    const matchesCategory =
+      activeCategory === 'All' ||
+      recipe.category === activeCategory;
+
+    const matchesSearch =
+      recipe.name.toLowerCase().includes(query) ||
+      JSON.stringify(recipe.ingredients)
+        .toLowerCase().includes(query);
+
+    return matchesCategory && matchesSearch;
+  });
+
+  $('count').textContent =
+    filtered.length + ' of ' + recipes.length + ' recipes';
+
+  const grid = $('recipeGrid');
+  grid.replaceChildren();
+
+  if (!filtered.length) {
+    grid.appendChild(element(
+      'p',
+      'This recipe appears to have been Obliviated.'
+    ));
+    return;
+  }
+
+  filtered.forEach(recipe => {
+    const card = element('a', undefined, 'recipe-card');
+    card.href = recipeUrl(recipe.id);
+
+    card.appendChild(element(
+      'div', recipe.category, 'small'
+    ));
+
+    card.appendChild(element('h3', recipe.name));
+
+    card.appendChild(element(
+      'div', 'Open recipe ›', 'small'
+    ));
+
+    card.onclick = event => {
+      if (event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey) return;
+
+      event.preventDefault();
+      clearNotice();
+      updateUrl(recipe.id);
+      renderRecipe(recipe.id);
+      window.scrollTo(0, 0);
+    };
+
+    grid.appendChild(card);
+  });
+}
+
+function addTextSection(parent, title, content, fallback) {
+  parent.appendChild(element('h3', title));
+
+  parent.appendChild(element(
+    'div',
+    content || fallback || 'Not yet recorded.',
+    'multiline'
+  ));
+}
+
+function renderRecipe(id) {
+  const recipe = recipes.find(r => r.id === id);
+
+  if (!recipe) {
+    renderHome();
+    showNotice('This recipe appears to have been Obliviated.');
+    return;
+  }
+
+  currentRecipe = recipe;
+  showSection('detail');
+
+  const detail = $('detail');
+  detail.replaceChildren();
+
+  const panel = element('div', undefined, 'panel');
+
+  panel.appendChild(element('div', recipe.category, 'small'));
+  panel.appendChild(element('h2', recipe.name));
+
+  if (recipe.name.trim().toLowerCase() === 'tacos') {
+    panel.appendChild(element(
+      'p',
+      "Turn to page 394. We're making tacos.",
+      'subtitle'
+    ));
+  }
+
+  if (recipe.prep_reminder) {
+    panel.appendChild(element(
+      'div',
+      '✦ Prep Reminder: ' + recipe.prep_reminder,
+      'notice'
+    ));
+  }
+
+  panel.appendChild(element('h3', 'Ingredients'));
+
+  (recipe.ingredients || []).forEach(item => {
+    if (typeof item === 'object' && item?.group) {
+      panel.appendChild(element('div', item.group, 'group'));
+      return;
+    }
+
+    const row = element('label', undefined, 'ingredient');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+
+    row.appendChild(checkbox);
+    row.appendChild(element('span', String(item)));
+    panel.appendChild(row);
+  });
+
+  addTextSection(
+    panel,
+    'Cooking Instructions',
+    recipe.instructions,
+    'This potion is awaiting its instructions.'
+  );
+
+  if (recipe.notes) {
+    addTextSection(panel, 'Family Notes', recipe.notes);
+  }
+
+  const tools = element('div', undefined, 'toolbar');
+
+  const share = element('button', 'Share Recipe');
+
+  share.onclick = async () => {
+    const url = recipeUrl(recipe.id);
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: recipe.name,
+          url
+        });
+      } else {
+        await navigator.clipboard.writeText(url);
+        showNotice('Recipe link copied.');
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        showNotice('Copy this recipe URL from your address bar.');
+      }
+    }
+  };
+
+  tools.appendChild(share);
+
+  if (isAdmin()) {
+    const edit = element('button', 'Edit Recipe');
+    edit.onclick = () => openEditor(recipe);
+    tools.appendChild(edit);
+
+    const remove = element('button', 'Delete Recipe', 'danger');
+    remove.onclick = () => deleteRecipe(recipe);
+    tools.appendChild(remove);
+  }
+
+  panel.appendChild(tools);
+  detail.appendChild(panel);
+}
+
+function openEditor(recipe = null) {
+  if (!isAdmin()) return;
+
+  clearNotice();
+  editingId = recipe?.id || null;
+
+  $('editorTitle').textContent =
+    recipe ? 'Edit Recipe' : 'Add Recipe';
+
+  $('recipeName').value = recipe?.name || '';
+  $('recipeCategory').value = recipe?.category || 'Dinner';
+
+  $('ingredients').value = (recipe?.ingredients || [])
+    .map(item =>
+      typeof item === 'object' && item?.group
+        ? '[' + item.group + ']'
+        : String(item)
+    ).join('\n');
+
+  $('instructions').value = recipe?.instructions || '';
+  $('prepReminder').value = recipe?.prep_reminder || '';
+  $('notes').value = recipe?.notes || '';
+
+  showSection('editor');
+  window.scrollTo(0, 0);
+}
+
+async function saveRecipe(event) {
+  event.preventDefault();
+  if (!isAdmin()) return;
+
+  const button = $('saveButton');
+  button.disabled = true;
+  clearNotice();
+
+  const ingredients = $('ingredients').value
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      if (line.startsWith('[') && line.endsWith(']')) {
+        return { group: line.slice(1, -1) };
+      }
+      return line;
+    });
+
+  const recipe = {
+    name: $('recipeName').value.trim(),
+    category: $('recipeCategory').value.trim(),
+    ingredients,
+    instructions: $('instructions').value.trim(),
+    prep_reminder: $('prepReminder').value.trim(),
+    notes: $('notes').value.trim()
+  };
+
+  try {
+    let result;
+
+    if (editingId) {
+      result = await db.from('recipes')
+        .update(recipe)
+        .eq('id', editingId)
+        .select()
+        .single();
+    } else {
+      result = await db.from('recipes')
+        .insert(recipe)
+        .select()
+        .single();
+    }
+
+    if (result.error) throw result.error;
+
+    await loadRecipes();
+    updateUrl(result.data.id);
+    renderRecipe(result.data.id);
+    showNotice('Potion successfully recorded.');
+    window.scrollTo(0, 0);
+
+  } catch (error) {
+    showNotice('Unable to save: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteRecipe(recipe) {
+  if (!isAdmin()) return;
+
+  if (!confirm(
+    'Are you sure you want to cast Evanesco on ' +
+    recipe.name + '? This cannot be undone.'
+  )) return;
+
+  try {
+    const { data, error } = await db
+      .from('recipes')
+      .delete()
+      .eq('id', recipe.id)
+      .select('id');
+
+    if (error) throw error;
+    if (!data?.length) throw new Error('Recipe was not deleted.');
+
+    await loadRecipes();
+    updateUrl(null);
+    renderHome();
+    showNotice('Evanesco! Recipe removed.');
+
+  } catch (error) {
+    showNotice('Unable to delete: ' + error.message);
+  }
+}
+
+async function signIn(event) {
+  event.preventDefault();
+
+  const button = $('signInButton');
+  button.disabled = true;
+  clearNotice();
+
+  try {
+    const { data, error } = await db.auth.signInWithPassword({
+      email: $('email').value.trim(),
+      password: $('password').value
+    });
+
+    if (error) throw error;
+
+    session = data.session;
+    $('password').value = '';
+
+    if (!isAdmin()) {
+      await db.auth.signOut();
+      session = null;
+      throw new Error('Administrator access required.');
+    }
+
+    updateControls();
+    renderHome();
+    showNotice('Welcome, Keeper of the Grimoire.');
+
+  } catch (error) {
+    showNotice('Unable to sign in: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function signOut() {
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+    showNotice('Unable to sign out: ' + error.message);
+    return;
+  }
+
+  session = null;
+  editingId = null;
+  updateControls();
+  updateUrl(null);
+  renderHome();
+  showNotice('The Grimoire is locked.');
+}
+
+function route() {
+  const id = new URLSearchParams(location.search).get('recipe');
+  if (id) renderRecipe(id);
+  else renderHome();
+}
+
+$('moon').onclick = () => {
+  $('secret').textContent = secrets[secretIndex % secrets.length];
+  secretIndex++;
+};
+
+$('homeButton').onclick = () => {
+  clearNotice();
+  updateUrl(null);
+  renderHome();
+};
+
+$('addButton').onclick = () => openEditor();
+
+$('loginButton').onclick = () => {
+  clearNotice();
+  showSection('login');
+};
+
+$('logoutButton').onclick = signOut;
+$('loginForm').onsubmit = signIn;
+$('recipeForm').onsubmit = saveRecipe;
+$('search').oninput = renderHome;
+$('cancelLogin').onclick = route;
+$('cancelEdit').onclick = route;
+
+window.addEventListener('popstate', route);
+
+db.auth.onAuthStateChange((event, newSession) => {
+  session = newSession;
+  updateControls();
+
+  if (event === 'SIGNED_OUT') {
+    editingId = null;
+    route();
+  }
+});
+
+async function initialize() {
+  showSection('loading');
+
+  try {
+    const { data, error } = await db.auth.getSession();
+
+    if (error) throw error;
+
+    session = data.session;
+    updateControls();
+
+    await loadRecipes();
+    route();
+
+  } catch (error) {
+    $('loading').textContent =
+      'The summoning spell failed: ' + error.message;
+
+    const retry = element('button', 'Try Again');
+    retry.onclick = () => location.reload();
+    $('loading').appendChild(retry);
+  }
+}
+
+initialize();
+</script>
 
 </body>
 </html>
