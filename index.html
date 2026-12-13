@@ -261,6 +261,20 @@ footer {
 @keyframes shimmer { from { opacity: .45; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dashboard-stars,.dashboard-tile::after { animation: none; } }
 #mainNav { justify-content: center; }
+
+@media print {
+  body:has(#detail:not([hidden])) { background: #fff; color: #000; }
+  body:has(#detail:not([hidden])) :is(header, nav, footer, #notice, .toolbar) {
+    display: none !important;
+  }
+  #detail .panel { background: none; border: 0; box-shadow: none; margin: 0; padding: 0; }
+  #detail :is(h2, h3, .group, .small, .subtitle, .notice) { color: #000; }
+  #detail .notice { background: none; }
+  #detail :is(h2, h3, .group) { break-after: avoid; }
+  #detail .ingredient { break-inside: avoid; padding: 4pt 0; }
+  #detail .ingredient input { display: none; }
+  #detail .ingredient:has(input:checked) span { text-decoration: none; opacity: 1; }
+}
 </style>
 </head>
 
@@ -474,11 +488,11 @@ function recipeUrl(id) {
   return url.toString();
 }
 
-function updateUrl(id) {
+function updateUrl(id, recipeOrder) {
   const url = new URL(window.location.href);
   url.search = '';
   if (id) url.searchParams.set('recipe', id);
-  history.pushState({}, '', url);
+  history.pushState(recipeOrder ? { recipeOrder } : {}, '', url);
 }
 
 async function loadRecipes() {
@@ -564,6 +578,7 @@ function renderHome() {
     return;
   }
 
+  const recipeOrder = filtered.map(recipe => recipe.id);
   filtered.forEach(recipe => {
     const card = element('a', undefined, 'recipe-card');
     card.href = recipeUrl(recipe.id);
@@ -584,7 +599,7 @@ function renderHome() {
 
       event.preventDefault();
       clearNotice();
-      updateUrl(recipe.id);
+      updateUrl(recipe.id, recipeOrder);
       renderRecipe(recipe.id);
       window.scrollTo(0, 0);
     };
@@ -668,6 +683,25 @@ function renderRecipe(id) {
   }
 
   const tools = element('div', undefined, 'toolbar');
+  const order = history.state?.recipeOrder ?? recipes.map(entry => entry.id);
+  const nextId = order.slice(order.indexOf(id) + 1)
+    .find(candidate => candidate !== id && recipes.some(entry => entry.id === candidate));
+  if (nextId) {
+    const next = element('button', 'Next Recipe ›');
+    next.onclick = () => {
+      clearNotice();
+      updateUrl(nextId, order);
+      renderRecipe(nextId);
+      detail.querySelector('h2').focus();
+      window.scrollTo(0, 0);
+    };
+    tools.append(next);
+  }
+  panel.querySelector('h2').tabIndex = -1;
+
+  const print = element('button', 'Print / Save as PDF');
+  print.onclick = () => window.print();
+  tools.append(print);
 
   const share = element('button', 'Share Recipe');
 
@@ -1023,7 +1057,11 @@ async function renderGroceries(initialRecipe=null,generateFeast=false){
  panel.append(element('h2','Accio Groceries!'),element('p','Required supplies for Potions class.','subtitle'));
  const status=element('p','Summoning supplies…');panel.append(status);
  const {data,error}=await db.from('grocery_lists').select('items').eq('week_start',key).maybeSingle();if(request!==groceryRequest||panel.hidden)return;if(error){status.textContent=error.message;return;}status.remove();
- let items=Array.isArray(data?.items)?data.items:[],dirty=false,busy=false;const admin=isAdmin();
+ let items=Array.isArray(data?.items)?data.items:[],dirty=false,busy=false;
+ let savedItems=data ? JSON.stringify(data.items) : null;
+ let transfer=null;
+ const admin=isAdmin();
+ const isCurrent=()=>request===groceryRequest&&!panel.hidden;
  const norm=s=>s.trim().toLowerCase().replace(/\s+/g,' ');
  function addRecipes(list,source){const map=new Map();for(const r of list)for(const raw of r.ingredients||[]){if(typeof raw!=='string'||!raw.trim())continue;const k=norm(raw);const old=map.get(k);if(old)old.count++;else map.set(k,{text:raw.trim(),count:1});}const previous=new Map(items.filter(x=>x.source===source).map(x=>[norm(x.text),x]));if(source==='feast')items=items.filter(x=>x.source!==source);for(const [k,v] of map){const existing=items.find(x=>x.source===source&&norm(x.text)===k);if(existing){existing.count+=v.count;}else items.push({...v,source,include:previous.get(k)?.include??true});}dirty=true;draw();}
  async function generateWeekly(){if(!isAdmin()||busy)return;busy=true;try{const {data,error}=await db.from('meal_plan').select('recipe_id').gte('meal_date',key).lte('meal_date',dateKey(groceryDate(6)));if(error)throw error;if(request!==groceryRequest||panel.hidden)return;addRecipes((data||[]).map(m=>recipes.find(r=>r.id===m.recipe_id)).filter(Boolean),'feast');}catch(e){showNotice('Unable to generate: '+e.message);}finally{busy=false;}}
@@ -1031,8 +1069,77 @@ async function renderGroceries(initialRecipe=null,generateFeast=false){
  if(admin){const generate=element('button','Generate from Weekly Feast');generate.onclick=async()=>{generate.disabled=true;try{await generateWeekly();}finally{generate.disabled=false;}};panel.append(generate);const select=document.createElement('select');select.append(element('option','Choose a recipe'));select.options[0].value='';recipes.forEach(r=>{const o=element('option',r.name);o.value=r.id;select.append(o);});const add=element('button','Add Individual Recipe');add.onclick=()=>{const r=recipes.find(r=>r.id===select.value);if(r)addRecipes([r],'recipe');};panel.append(select,add);}
  const grouped=new Map();items.forEach((x,i)=>{const k=norm(x.text);if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(i);});if(!items.length)panel.append(element('p','Your supply cupboard is empty.'));
  for(const indices of grouped.values()){const first=items[indices[0]],count=indices.reduce((n,i)=>n+(items[i].count||1),0);const row=element('div',undefined,'ingredient grocery-item');const check=document.createElement('input');check.type='checkbox';check.checked=!indices.some(i=>items[i].include);check.disabled=!admin;check.onchange=()=>{indices.forEach(i=>items[i].include=!check.checked);dirty=true;};row.append(check,element('span',first.text+(count>1?' ('+count+' occurrences; check quantity)':'')));if(admin){const remove=element('button','Remove');remove.onclick=()=>{items=items.filter((_,i)=>!indices.includes(i));dirty=true;draw();};row.append(remove);}panel.append(row);}
- if(admin){const input=document.createElement('input');input.placeholder='Add household grocery';const add=element('button','+ Add');add.onclick=()=>{if(!input.value.trim())return;items.push({text:input.value.trim(),source:'manual',include:true,count:1});dirty=true;draw();};panel.append(input,add);const save=element('button','Save Grocery List');save.onclick=async()=>{if(busy)return;busy=true;save.disabled=true;try{const {error}=await db.from('grocery_lists').upsert({week_start:key,items},{onConflict:'week_start'});if(error)throw error;dirty=false;showNotice('Supplies recorded!');}catch(e){showNotice('Unable to save: '+e.message);}finally{busy=false;save.disabled=false;}};panel.append(save);}
- const copy=element('button','Copy for Apple Reminders');copy.onclick=async()=>{const lines=[...new Map(items.filter(x=>x.include).map(x=>[norm(x.text),x.text])).values()].join('\n');if(!lines){showNotice('No groceries selected.');return;}try{await navigator.clipboard.writeText(lines);showNotice('Copied! Run Mav Grocery List.');}catch(e){const t=document.createElement('textarea');t.value=lines;panel.append(t);t.select();showNotice('Select and copy the grocery list below.');}};panel.append(copy);if(admin){const send=element('button','Send to Apple Reminders');send.onclick=async()=>{if(!isAdmin())return;const lines=[...new Map(items.filter(x=>x.include).map(x=>[norm(x.text),x.text])).values()].join('\n');if(!lines){showNotice('No groceries selected.');return;}location.href='shortcuts://run-shortcut?name='+encodeURIComponent('Mav Grocery List')+'&input=text&text='+encodeURIComponent(lines);};panel.append(send);}
+ if(admin){const input=document.createElement('input');input.placeholder='Add household grocery';const add=element('button','+ Add');add.onclick=()=>{if(!input.value.trim())return;items.push({text:input.value.trim(),source:'manual',include:true,count:1});dirty=true;draw();};panel.append(input,add);const save=element('button','Save Grocery List');save.onclick=async()=>{if(busy)return;busy=true;save.disabled=true;const snapshot=JSON.stringify(items);try{const {error}=await db.from('grocery_lists').upsert({week_start:key,items:JSON.parse(snapshot)},{onConflict:'week_start'});if(error)throw error;savedItems=snapshot;dirty=JSON.stringify(items)!==snapshot;showNotice('Supplies recorded!');}catch(e){showNotice('Unable to save: '+e.message);}finally{busy=false;save.disabled=false;}};panel.append(save);}
+ const selected=()=>[...new Map(items.filter(item=>item.include).map(item=>[norm(item.text),item.text])).values()];
+ function prepareTransfer() {
+   const lines=selected().join('\n');
+   if(!lines) { showNotice('No groceries selected.'); return null; }
+   return { lines, snapshot: JSON.stringify(items) };
+ }
+ const copy=element('button','Copy for Apple Reminders');
+ copy.onclick=async()=>{
+   if(busy)return;
+   const batch=prepareTransfer();
+   if(!batch)return;
+   try {
+     await navigator.clipboard.writeText(batch.lines);
+     if(!isCurrent())return;
+     if(admin) { transfer=batch; draw(); }
+     showNotice('Copied! Run Mav Grocery List.');
+   } catch(error) {
+     if(!isCurrent())return;
+     const field=document.createElement('textarea');
+     field.value=batch.lines;
+     panel.append(field);
+     field.select();
+     showNotice('Select and copy the grocery list below.');
+   }
+ };
+ panel.append(copy);
+ if(admin) {
+   const send=element('button','Send to Apple Reminders');
+   send.onclick=()=>{
+     if(busy||!isAdmin())return;
+     const batch=prepareTransfer();
+     if(!batch)return;
+     transfer=batch;
+     draw();
+     location.href='shortcuts://run-shortcut?name='+encodeURIComponent('Mav Grocery List')+'&input=text&text='+encodeURIComponent(batch.lines);
+   };
+   panel.append(send);
+   if(transfer) {
+     const confirmTransfer=element('button','Imported — clear sent groceries');
+     confirmTransfer.onclick=async()=>{
+       if(busy||!isAdmin())return;
+       if(transfer.snapshot!==JSON.stringify(items)) {
+         showNotice('The list changed. Send it again before clearing.');
+         return;
+       }
+       const remaining=items.filter(item=>!item.include);
+       busy=true;
+       panel.inert=true;
+       try {
+         if(savedItems!==null) {
+           const {data,error}=await db.from('grocery_lists').update({items:remaining})
+             .eq('week_start',key).filter('items','eq',savedItems).select('week_start').maybeSingle();
+           if(error)throw error;
+           if(!data)throw new Error('This week changed elsewhere. The saved list was kept.');
+           savedItems=JSON.stringify(remaining);
+         }
+         items=remaining;
+         dirty=savedItems===null&&remaining.length>0;
+         transfer=null;
+         if(isCurrent()) { draw(); showNotice('Sent groceries cleared.'); }
+       }catch(error){
+         if(isCurrent())showNotice('Unable to clear groceries: '+error.message);
+       }finally{
+         busy=false;
+         panel.inert=false;
+       }
+     };
+     panel.append(element('p','Check Apple Reminders before clearing the items you sent.'),confirmTransfer);
+   }
+ }
  }
  if(initialRecipe&&admin)addRecipes([initialRecipe],'recipe');else {draw();if(generateFeast&&admin)await generateWeekly();}
 }
