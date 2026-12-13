@@ -262,6 +262,15 @@ footer {
 @media (prefers-reduced-motion: reduce) { .dashboard-stars,.dashboard-tile::after { animation: none; } }
 #mainNav { justify-content: center; }
 
+.recipe-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0.83em 0;
+}
+.recipe-title-row h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.recipe-title-row button { flex-shrink: 0; }
 .recipe-navigation {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -275,7 +284,7 @@ footer {
 .recipe-navigation button:first-child { justify-self: start; }
 .recipe-navigation button:last-child { justify-self: end; }
 @media print {
-  #detail .recipe-navigation { display: none; }
+  #detail :is(.recipe-navigation, .recipe-title-row button) { display: none; }
   body:has(#detail:not([hidden])) { background: #fff; color: #000; }
   body:has(#detail:not([hidden])) :is(header, nav, footer, #notice, .toolbar) {
     display: none !important;
@@ -703,7 +712,15 @@ function renderRecipe(id) {
   const panel = element('div', undefined, 'panel');
 
   panel.appendChild(element('div', recipe.category, 'small'));
-  panel.appendChild(element('h2', recipe.name));
+  const titleRow = element('div', undefined, 'recipe-title-row');
+  titleRow.append(element('h2', recipe.name));
+  function editRecipeButton() {
+    const button = element('button', 'Edit Recipe');
+    button.onclick = () => openEditor(recipe);
+    return button;
+  }
+  if (isAdmin()) titleRow.append(editRecipeButton());
+  panel.append(titleRow);
   panel.appendChild(renderRecipeNavigation(id));
 
   if (recipe.name.trim().toLowerCase() === 'tacos') {
@@ -783,9 +800,7 @@ function renderRecipe(id) {
   if(isAdmin()){const grocery=element('button','Add to Grocery List');grocery.onclick=()=>openGroceries(recipe);tools.append(grocery);}
 
   if (isAdmin()) {
-    const edit = element('button', 'Edit Recipe');
-    edit.onclick = () => openEditor(recipe);
-    tools.appendChild(edit);
+    tools.appendChild(editRecipeButton());
 
     const remove = element('button', 'Delete Recipe', 'danger');
     remove.onclick = () => deleteRecipe(recipe, remove);
