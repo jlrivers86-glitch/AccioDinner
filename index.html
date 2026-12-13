@@ -262,7 +262,20 @@ footer {
 @media (prefers-reduced-motion: reduce) { .dashboard-stars,.dashboard-tile::after { animation: none; } }
 #mainNav { justify-content: center; }
 
+.recipe-navigation {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  text-align: center;
+}
+.recipe-navigation button { padding: 8px 4px; line-height: 1.2; }
+.recipe-navigation button:disabled { cursor: default; }
+.recipe-navigation button:first-child { justify-self: start; }
+.recipe-navigation button:last-child { justify-self: end; }
 @media print {
+  #detail .recipe-navigation { display: none; }
   body:has(#detail:not([hidden])) { background: #fff; color: #000; }
   body:has(#detail:not([hidden])) :is(header, nav, footer, #notice, .toolbar) {
     display: none !important;
@@ -488,11 +501,11 @@ function recipeUrl(id) {
   return url.toString();
 }
 
-function updateUrl(id, recipeOrder) {
+function updateUrl(id, recipeFilters, replace = false) {
   const url = new URL(window.location.href);
   url.search = '';
   if (id) url.searchParams.set('recipe', id);
-  history.pushState(recipeOrder ? { recipeOrder } : {}, '', url);
+  history[replace ? 'replaceState' : 'pushState'](recipeFilters ? { recipeFilters } : {}, '', url);
 }
 
 async function loadRecipes() {
@@ -545,27 +558,51 @@ function renderDashboard() {
   updateControls();
 }
 
+function libraryFilters() {
+  return { category: activeCategory, search: $('search').value };
+}
+
+function matchingRecipes(filters) {
+  if (!filters) return recipes;
+  const query = filters.search.trim().toLowerCase();
+  return recipes.filter(recipe =>
+    (filters.category === 'All' || recipe.category === filters.category) &&
+    (recipe.name.toLowerCase().includes(query) ||
+      JSON.stringify(recipe.ingredients ?? []).toLowerCase().includes(query))
+  );
+}
+
+function updateLibraryCount(filtered) {
+  $('count').textContent = filtered.length + ' of ' + recipes.length + ' recipes';
+}
+
+function showRecipeLibrary(filters, replace = false) {
+  const url = new URL(location.href);
+  url.search = '?library=1';
+  history[replace ? 'replaceState' : 'pushState']({ recipeFilters: filters }, '', url);
+  restoreLibraryFilters();
+  window.scrollTo(0, 0);
+}
+
+function restoreLibraryFilters() {
+  const filters = history.state?.recipeFilters;
+  if (filters) {
+    activeCategory = filters.category;
+    $('search').value = filters.search;
+  }
+  renderHome();
+}
+
 function renderHome() {
   showSection('home');
   renderCategories();
 
-  const query = $('search').value.trim().toLowerCase();
-
-  const filtered = recipes.filter(recipe => {
-    const matchesCategory =
-      activeCategory === 'All' ||
-      recipe.category === activeCategory;
-
-    const matchesSearch =
-      recipe.name.toLowerCase().includes(query) ||
-      JSON.stringify(recipe.ingredients)
-        .toLowerCase().includes(query);
-
-    return matchesCategory && matchesSearch;
-  });
-
-  $('count').textContent =
-    filtered.length + ' of ' + recipes.length + ' recipes';
+  const filters = libraryFilters();
+  if (new URLSearchParams(location.search).has('library')) {
+    history.replaceState({ recipeFilters: filters }, '', location.href);
+  }
+  const filtered = matchingRecipes(filters);
+  updateLibraryCount(filtered);
 
   const grid = $('recipeGrid');
   grid.replaceChildren();
@@ -578,7 +615,6 @@ function renderHome() {
     return;
   }
 
-  const recipeOrder = filtered.map(recipe => recipe.id);
   filtered.forEach(recipe => {
     const card = element('a', undefined, 'recipe-card');
     card.href = recipeUrl(recipe.id);
@@ -599,13 +635,44 @@ function renderHome() {
 
       event.preventDefault();
       clearNotice();
-      updateUrl(recipe.id, recipeOrder);
+      updateUrl(recipe.id, filters);
       renderRecipe(recipe.id);
       window.scrollTo(0, 0);
     };
 
     grid.appendChild(card);
   });
+}
+
+function visitRecipe(id, filters, replace = false) {
+  clearNotice();
+  updateUrl(id, filters, replace);
+  renderRecipe(id);
+  $('detail').querySelector('h2').focus();
+  window.scrollTo(0, 0);
+}
+
+function renderRecipeNavigation(id) {
+  const filters = history.state?.recipeFilters;
+  const list = matchingRecipes(filters);
+  const index = list.findIndex(recipe => recipe.id === id);
+  const nav = element('nav', undefined, 'recipe-navigation');
+  nav.setAttribute('aria-label', 'Recipe navigation');
+
+  function navigationButton(label, recipe) {
+    const button = element('button', label);
+    button.disabled = !recipe;
+    if (recipe) button.onclick = () => visitRecipe(recipe.id, filters);
+    return button;
+  }
+
+  const position = element('span', index < 0
+    ? 'Outside current filters'
+    : 'Recipe ' + (index + 1) + ' of ' + list.length);
+  position.setAttribute('role', 'status');
+  nav.append(navigationButton('‹ Previous Recipe', list[index - 1]), position,
+    navigationButton('Next Recipe ›', list[index + 1]));
+  return nav;
 }
 
 function addTextSection(parent, title, content, fallback) {
@@ -622,7 +689,7 @@ function renderRecipe(id) {
   const recipe = recipes.find(r => r.id === id);
 
   if (!recipe) {
-    renderHome();
+    showRecipeLibrary(history.state?.recipeFilters ?? libraryFilters(), true);
     showNotice('This recipe appears to have been Obliviated.');
     return;
   }
@@ -637,6 +704,7 @@ function renderRecipe(id) {
 
   panel.appendChild(element('div', recipe.category, 'small'));
   panel.appendChild(element('h2', recipe.name));
+  panel.appendChild(renderRecipeNavigation(id));
 
   if (recipe.name.trim().toLowerCase() === 'tacos') {
     panel.appendChild(element(
@@ -683,20 +751,6 @@ function renderRecipe(id) {
   }
 
   const tools = element('div', undefined, 'toolbar');
-  const order = history.state?.recipeOrder ?? recipes.map(entry => entry.id);
-  const nextId = order.slice(order.indexOf(id) + 1)
-    .find(candidate => candidate !== id && recipes.some(entry => entry.id === candidate));
-  if (nextId) {
-    const next = element('button', 'Next Recipe ›');
-    next.onclick = () => {
-      clearNotice();
-      updateUrl(nextId, order);
-      renderRecipe(nextId);
-      detail.querySelector('h2').focus();
-      window.scrollTo(0, 0);
-    };
-    tools.append(next);
-  }
   panel.querySelector('h2').tabIndex = -1;
 
   const print = element('button', 'Print / Save as PDF');
@@ -734,7 +788,7 @@ function renderRecipe(id) {
     tools.appendChild(edit);
 
     const remove = element('button', 'Delete Recipe', 'danger');
-    remove.onclick = () => deleteRecipe(recipe);
+    remove.onclick = () => deleteRecipe(recipe, remove);
     tools.appendChild(remove);
   }
 
@@ -773,6 +827,7 @@ async function saveRecipe(event) {
   event.preventDefault();
   if (!isAdmin()) return;
 
+  const filters = editingId ? history.state?.recipeFilters : undefined;
   const button = $('saveButton');
   button.disabled = true;
   clearNotice();
@@ -816,7 +871,7 @@ async function saveRecipe(event) {
     if (result.error) throw result.error;
 
     await loadRecipes();
-    updateUrl(result.data.id);
+    updateUrl(result.data.id, filters);
     renderRecipe(result.data.id);
     showNotice('Potion successfully recorded.');
     window.scrollTo(0, 0);
@@ -828,14 +883,16 @@ async function saveRecipe(event) {
   }
 }
 
-async function deleteRecipe(recipe) {
-  if (!isAdmin()) return;
+async function deleteRecipe(recipe, button) {
+  if (!isAdmin() || button.disabled) return;
 
   if (!confirm(
     'Are you sure you want to cast Evanesco on ' +
     recipe.name + '? This cannot be undone.'
   )) return;
 
+  const filters = history.state?.recipeFilters;
+  button.disabled = true;
   try {
     const { data, error } = await db
       .from('recipes')
@@ -846,12 +903,28 @@ async function deleteRecipe(recipe) {
     if (error) throw error;
     if (!data?.length) throw new Error('Recipe was not deleted.');
 
-    await loadRecipes();
-    $('libraryButton').click();
+    const index = matchingRecipes(filters).findIndex(entry => entry.id === recipe.id);
+    recipes = recipes.filter(entry => entry.id !== recipe.id);
+    updateLibraryCount(matchingRecipes(libraryFilters()));
+
+    if (!$('detail').hidden && currentRecipe.id === recipe.id) {
+      const remaining = matchingRecipes(filters);
+      // Removal shifts the next recipe into the deleted recipe's position.
+      const next = remaining[Math.min(Math.max(index, 0), remaining.length - 1)];
+      if (next) visitRecipe(next.id, filters, true);
+      else showRecipeLibrary(filters ?? { category: 'All', search: '' }, true);
+    } else if (!$('home').hidden) {
+      renderHome();
+    } else if (!$('detail').hidden) {
+      // Keep the current recipe and its ingredient checks if the user navigated during deletion.
+      $('detail').querySelector('.recipe-navigation').replaceWith(renderRecipeNavigation(currentRecipe.id));
+    }
     showNotice('Evanesco! Recipe removed.');
 
   } catch (error) {
     showNotice('Unable to delete: ' + error.message);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -911,7 +984,7 @@ function route() {
   if (id) renderRecipe(id);
   else if (new URLSearchParams(location.search).has('groceries')) renderGroceries();
   else if (new URLSearchParams(location.search).has('feast')) renderFeast();
-  else if (new URLSearchParams(location.search).has('library')) renderHome();
+  else if (new URLSearchParams(location.search).has('library')) restoreLibraryFilters();
   else renderDashboard();
 }
 
@@ -928,11 +1001,7 @@ $('homeButton').onclick = () => {
 };
 $('libraryButton').onclick = () => {
   clearNotice();
-  const url = new URL(location.href);
-  url.search = '?library=1';
-  history.pushState({}, '', url);
-  renderHome();
-  window.scrollTo(0, 0);
+  showRecipeLibrary(history.state?.recipeFilters ?? libraryFilters());
 };
 $('tileLibrary').onclick = () => $('libraryButton').click();
 $('tileFeast').onclick = () => $('feastButton').click();
