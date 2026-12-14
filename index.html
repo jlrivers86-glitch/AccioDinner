@@ -124,11 +124,34 @@ label {
   margin: 16px 0;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
+.recipe-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
+
+.recipe-list > li + li { margin-top: 4px; }
+
+.recipe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.recipe-row:hover, .recipe-row:focus-visible { border-color: var(--silver); }
+.recipe-row:focus-visible { outline: 2px solid var(--silver); outline-offset: 1px; }
+
+.recipe-row-label { min-width: 0; overflow-wrap: anywhere; }
+.recipe-row-name { display: block; font-size: 17px; font-weight: bold; line-height: 1.2; }
+.recipe-row-chevron { color: var(--accent); font-size: 23px; line-height: 1; }
 
 .recipe-card {
   display: block;
@@ -369,7 +392,7 @@ footer {
 
     <div id="categories" class="categories"></div>
     <p id="count" class="small"></p>
-    <div id="recipeGrid" class="grid"></div>
+    <ul id="recipeGrid" class="recipe-list" role="list" aria-label="Recipes"></ul>
   </section>
 
   <section id="detail" hidden></section>
@@ -636,32 +659,30 @@ function renderHome() {
   const filtered = matchingRecipes(filters);
   updateLibraryCount(filtered);
 
-  const grid = $('recipeGrid');
-  grid.replaceChildren();
+  const list = $('recipeGrid');
+  list.replaceChildren();
 
   if (!filtered.length) {
-    grid.appendChild(element(
-      'p',
+    list.appendChild(element(
+      'li',
       'This recipe appears to have been Obliviated.'
     ));
     return;
   }
 
   filtered.forEach(recipe => {
-    const card = element('a', undefined, 'recipe-card');
-    card.href = recipeUrl(recipe.id);
+    const item = element('li');
+    const row = element('a', undefined, 'recipe-row');
+    row.href = recipeUrl(recipe.id);
 
-    card.appendChild(element(
-      'div', recipe.category, 'small'
-    ));
+    const label = element('span', undefined, 'recipe-row-label');
+    label.append(element('span', recipe.name, 'recipe-row-name'),
+      element('span', recipe.category, 'small'));
+    const chevron = element('span', '›', 'recipe-row-chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    row.append(label, chevron);
 
-    card.appendChild(element('h3', recipe.name));
-
-    card.appendChild(element(
-      'div', 'Open recipe ›', 'small'
-    ));
-
-    card.onclick = event => {
+    row.onclick = event => {
       if (event.metaKey || event.ctrlKey ||
           event.shiftKey || event.altKey) return;
 
@@ -672,7 +693,8 @@ function renderHome() {
       window.scrollTo(0, 0);
     };
 
-    grid.appendChild(card);
+    item.append(row);
+    list.append(item);
   });
 }
 
