@@ -283,7 +283,27 @@ footer {
 .recipe-navigation button:disabled { cursor: default; }
 .recipe-navigation button:first-child { justify-self: start; }
 .recipe-navigation button:last-child { justify-self: end; }
+.recipe-timing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 16px;
+}
+.recipe-timing div { display: flex; flex-wrap: wrap; gap: 4px; }
+.recipe-timing dt, .meal-duration { color: var(--accent); }
+.recipe-timing dd { margin: 0; }
+.recipe-timing-field {
+  margin: 12px 0;
+  padding: 8px 12px 12px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.recipe-timing-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.recipe-timing-inputs label { display: block; }
 @media print {
+  #detail .recipe-timing { break-inside: avoid; }
+  #detail .recipe-timing dt { color: #000; }
   #detail :is(.recipe-navigation, .recipe-title-row button) { display: none; }
   body:has(#detail:not([hidden])) { background: #fff; color: #000; }
   body:has(#detail:not([hidden])) :is(header, nav, footer, #notice, .toolbar) {
@@ -391,6 +411,9 @@ footer {
       <input id="recipeCategory"
         list="categoryOptions" required>
       <datalist id="categoryOptions"></datalist>
+
+      <div id="recipeTimingInputs"></div>
+      <p><label for="recipeTotal">Total Time</label> <output id="recipeTotal">—</output></p>
 
       <label for="ingredients">Ingredients</label>
       <textarea id="ingredients"
@@ -694,6 +717,89 @@ function addTextSection(parent, title, content, fallback) {
   ));
 }
 
+const timingFields = [
+  ['prep_minutes', 'Prep Time'],
+  ['cook_minutes', 'Cook Time'],
+  ['additional_minutes', 'Additional Time']
+];
+
+function formatDuration(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours ? hours + ' hr' : '', rest || !hours ? rest + ' min' : ''].filter(Boolean).join(' ');
+}
+
+function totalDuration(recipe) {
+  const values = timingFields.map(([key]) => recipe?.[key]).filter(value => value != null);
+  return values.length ? values.reduce((total, value) => total + value, 0) : null;
+}
+
+function recipeTimings(recipe) {
+  const fields = timingFields.filter(([key]) => recipe[key] != null)
+    .map(([key, label]) => [label, formatDuration(recipe[key])]);
+  if (fields.length) fields.push(['Total Time', formatDuration(totalDuration(recipe))]);
+  return fields;
+}
+
+function timingSummary(recipe) {
+  const timings = recipeTimings(recipe);
+  if (!timings.length) return null;
+  const list = element('dl', undefined, 'recipe-timing');
+  for (const [label, value] of timings) {
+    const item = element('div');
+    item.append(element('dt', label + ':'), element('dd', value));
+    list.append(item);
+  }
+  return list;
+}
+
+function readTimingInputs() {
+  return Object.fromEntries(timingFields.map(([key]) => {
+    const hours = $(key + '-hours').value;
+    const minutes = $(key + '-minutes').value;
+    return [key, hours === '' && minutes === '' ? null : Number(hours) * 60 + Number(minutes)];
+  }));
+}
+
+function renderTimingInputs(recipe) {
+  const host = $('recipeTimingInputs');
+  host.replaceChildren();
+  const inputs = [];
+  function updateTotal() {
+    const total = totalDuration(readTimingInputs());
+    $('recipeTotal').value = !inputs.every(input => input.validity.valid) || total === null
+      ? '—' : formatDuration(total);
+  }
+
+  for (const [key, label] of timingFields) {
+    const total = recipe?.[key];
+    const fieldset = element('fieldset', undefined, 'recipe-timing-field');
+    fieldset.append(element('legend', label + (key === 'additional_minutes' ? ' (optional)' : '')));
+    const group = element('div', undefined, 'recipe-timing-inputs');
+    for (const [unit, max, value] of [
+      ['hours', 9999, total == null ? '' : Math.floor(total / 60)],
+      ['minutes', 59, total == null ? '' : total % 60]
+    ]) {
+      const field = element('label', unit === 'hours' ? 'Hours' : 'Minutes');
+      const input = document.createElement('input');
+      input.id = key + '-' + unit;
+      input.type = 'number';
+      input.inputMode = 'numeric';
+      input.min = '0';
+      input.max = String(max);
+      input.step = '1';
+      input.value = value;
+      input.oninput = updateTotal;
+      inputs.push(input);
+      field.append(input);
+      group.append(field);
+    }
+    fieldset.append(group);
+    host.append(fieldset);
+  }
+  updateTotal();
+}
+
 function renderRecipe(id) {
   const recipe = recipes.find(r => r.id === id);
 
@@ -721,6 +827,8 @@ function renderRecipe(id) {
   }
   if (isAdmin()) titleRow.append(editRecipeButton());
   panel.append(titleRow);
+  const timing = timingSummary(recipe);
+  if (timing) panel.append(timing);
   panel.appendChild(renderRecipeNavigation(id));
 
   if (recipe.name.trim().toLowerCase() === 'tacos') {
@@ -778,16 +886,18 @@ function renderRecipe(id) {
 
   share.onclick = async () => {
     const url = recipeUrl(recipe.id);
+    const timing = recipeTimings(recipe).map(([label, value]) => label + ': ' + value).join(' · ');
 
     try {
       if (navigator.share) {
         await navigator.share({
           title: recipe.name,
+          ...(timing && { text: timing }),
           url
         });
       } else {
-        await navigator.clipboard.writeText(url);
-        showNotice('Recipe link copied.');
+        await navigator.clipboard.writeText(timing ? recipe.name + '\n' + timing + '\n' + url : url);
+        showNotice(timing ? 'Recipe link and timing copied.' : 'Recipe link copied.');
       }
     } catch (error) {
       if (error.name !== 'AbortError') {
@@ -833,6 +943,7 @@ function openEditor(recipe = null) {
   $('instructions').value = recipe?.instructions || '';
   $('prepReminder').value = recipe?.prep_reminder || '';
   $('notes').value = recipe?.notes || '';
+  renderTimingInputs(recipe);
 
   showSection('editor');
   window.scrollTo(0, 0);
@@ -841,6 +952,8 @@ function openEditor(recipe = null) {
 async function saveRecipe(event) {
   event.preventDefault();
   if (!isAdmin()) return;
+
+  if (!$('recipeForm').reportValidity()) return;
 
   const filters = editingId ? history.state?.recipeFilters : undefined;
   const button = $('saveButton');
@@ -864,7 +977,8 @@ async function saveRecipe(event) {
     ingredients,
     instructions: $('instructions').value.trim(),
     prep_reminder: $('prepReminder').value.trim(),
-    notes: $('notes').value.trim()
+    notes: $('notes').value.trim(),
+    ...readTimingInputs()
   };
 
   try {
@@ -1109,12 +1223,23 @@ async function renderFeast(edit=false){
    const options=[['','No meal planned'],['custom','Custom meal / leftovers / takeout'],...recipes.map(r=>[r.id,r.name])];
    options.forEach(([value,label])=>{const opt=element('option',label);opt.value=value;select.appendChild(opt);});
    select.value=recipe?recipe.id:meal.meal_name?'custom':'';
-   const custom=document.createElement('input');custom.placeholder='Custom meal name';custom.value=recipe?'':meal.meal_name||'';custom.hidden=select.value!=='custom';select.onchange=()=>{custom.hidden=select.value!=='custom';};
+   const custom=document.createElement('input');custom.placeholder='Custom meal name';custom.value=recipe?'':meal.meal_name||'';
+   const duration=element('p',undefined,'meal-duration');
+   function updateMealDuration() {
+     custom.hidden=select.value!=='custom';
+     const minutes=totalDuration(recipes.find(r=>r.id===select.value));
+     duration.hidden=minutes===null;
+     duration.textContent=minutes===null?'':'Total Time: '+formatDuration(minutes);
+   }
+   select.onchange=updateMealDuration;
+   updateMealDuration();
    const notes=document.createElement('textarea');notes.placeholder='Meal notes (optional)';notes.value=meal.notes||'';notes.style.minHeight='65px';
-   card.append(select,custom,notes);rows.push({key,select,custom,notes});
+   card.append(select,custom,duration,notes);rows.push({key,select,custom,notes});
   }else{
    const name=recipe?.name||meal.meal_name||'Even house-elves need instructions.';
    if(recipe){const a=element('a',name);a.href=recipeUrl(recipe.id);a.style.color='var(--silver)';a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();updateUrl(recipe.id);renderRecipe(recipe.id);window.scrollTo(0,0);};const h=element('h3');h.appendChild(a);card.appendChild(h);}else card.appendChild(element('h3',name));
+   const minutes=totalDuration(recipe);
+   if(minutes!==null)card.appendChild(element('p','Total Time: '+formatDuration(minutes),'meal-duration'));
    if(name.toLowerCase()==='tacos')card.appendChild(element('p',"Turn to page 394. We're making tacos.",'subtitle'));
    if(meal.notes)card.appendChild(element('p',meal.notes,'multiline'));
   }panel.appendChild(card);
